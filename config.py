@@ -27,7 +27,17 @@ EXCHANGE_BOOKMAKERS = {
 
 EXCHANGE_KEYS = set(EXCHANGE_BOOKMAKERS.keys())
 
-DEFAULT_COMMISSION = 0.05  # 5%
+# Per-exchange commission rates (applied to profit on winning bets)
+# Users with premium tiers may have lower rates - these are defaults
+EXCHANGE_COMMISSION_RATES = {
+    "betfair_ex_eu": 0.05,  # 5% standard
+    "betfair_ex_uk": 0.05,  # 5% standard
+    "betfair_ex_au": 0.05,  # 5% standard
+    "matchbook": 0.02,       # 2% (lower commission exchange)
+    "sportsbet_ex": 0.05,   # 5% estimated
+}
+
+DEFAULT_COMMISSION = 0.05  # 5% - used when exchange not in EXCHANGE_COMMISSION_RATES
 
 # -----------------------------------------------------------------------------
 # Middles configuration
@@ -145,6 +155,19 @@ DEFAULT_SHARP_BOOK = "pinnacle"
 DEFAULT_BANKROLL = 1000.0
 MIN_EDGE_PERCENT = 1.0
 DEFAULT_KELLY_FRACTION = 0.25
+
+# Safety limits
+MAX_KELLY_PERCENT = 0.25  # Maximum single bet as fraction of bankroll (25%)
+
+# Edge warning thresholds (for detecting stale odds / data errors)
+EDGE_WARNING_THRESHOLDS = {
+    "caution": 7.0,    # Yellow warning: edge >7% - verify odds haven't moved
+    "suspicious": 10.0, # Orange warning: edge >10% - unusual, check odds are current
+    "likely_stale": 20.0,  # Red warning: edge >20% - likely stale odds or data error
+}
+
+# Stale odds detection
+STALE_THRESHOLD_SECONDS = 300  # 5 minutes - odds older than this are flagged
 KELLY_OPTIONS = [
     {"label": "Full Kelly", "value": 1.0},
     {"label": "Half Kelly", "value": 0.5},
@@ -176,6 +199,44 @@ EDGE_BANDS = [
     (3.0, 5.0, "3-5%"),
     (5.0, 10.0, "5-10%"),
     (10.0, float("inf"), "10%+"),
+]
+
+# -----------------------------------------------------------------------------
+# Vig removal configuration
+# -----------------------------------------------------------------------------
+
+VIG_REMOVAL_METHODS = {
+    "proportional": "Equal margin both sides (default, best for sharp books)",
+    "differential": "More margin on favorite (best for soft books)",
+    "shin": "Academic model accounting for informed bettors",
+}
+
+DEFAULT_VIG_METHOD = "proportional"
+
+# Book-specific vig method recommendations
+# Sharp books typically have even vig distribution; soft books load favorites
+BOOK_VIG_METHODS = {
+    # Sharp books - use proportional
+    "pinnacle": "proportional",
+    "betfair_ex_eu": "proportional",
+    "betfair_ex_uk": "proportional",
+    "betfair_ex_au": "proportional",
+    "matchbook": "proportional",
+    # Soft books - use differential (more vig on favorites)
+    "draftkings": "differential",
+    "fanduel": "differential",
+    "betmgm": "differential",
+    "caesars": "differential",
+    "pointsbetus": "differential",
+    "betrivers": "differential",
+    "unibet": "differential",
+    "bovada": "differential",
+    "betonlineag": "differential",
+}
+
+VIG_METHOD_OPTIONS = [
+    {"key": key, "label": f"{key.title()} - {desc}"}
+    for key, desc in VIG_REMOVAL_METHODS.items()
 ]
 
 

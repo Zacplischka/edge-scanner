@@ -1,3 +1,10 @@
 flask
 requests
 python-dotenv
+
+# Testing
+pytest>=7.0.0
+
+# Backtesting & Analysis
+pandas>=2.0.0
+scipy>=1.10.0

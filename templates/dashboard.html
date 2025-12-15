@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Edge Scanner - Performance Dashboard</title>
+  <style>
+    :root {
+      --bg-primary: #0a0a0a;
+      --bg-secondary: #111111;
+      --bg-tertiary: #1a1a1a;
+      --text-primary: #ffffff;
+      --text-secondary: #a3a3a3;
+      --text-muted: #737373;
+      --border-color: #262626;
+      --border-subtle: #1f1f1f;
+      --color-success: #22c55e;
+      --color-danger: #ef4444;
+      --color-warning: #f59e0b;
+      --color-brand-gold: #d4a853;
+    }
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .dashboard-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+    .dashboard-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2.5rem;
+    }
+    .dashboard-header h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .back-link {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.875rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover {
+      color: var(--color-brand-gold);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .stat-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+    }
+    .stat-card h3 {
+      font-size: 0.6875rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.75rem;
+    }
+    .stat-value {
+      font-size: 1.75rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value.positive {
+      color: var(--color-success);
+    }
+    .stat-value.negative {
+      color: var(--color-danger);
+    }
+    .stat-subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.375rem;
+    }
+    .section-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .section-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+    }
+    .section-title {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 1rem;
+    }
+    .breakdown-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .breakdown-item:last-child {
+      border-bottom: none;
+    }
+    .breakdown-label {
+      color: var(--text-secondary);
+      font-size: 0.8125rem;
+    }
+    .breakdown-value {
+      font-weight: 600;
+      color: var(--text-primary);
+      font-size: 0.875rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+    }
+    .data-table th {
+      text-align: left;
+      padding: 0.625rem 0.75rem;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-transform: uppercase;
+      font-size: 0.625rem;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .data-table td {
+      padding: 0.625rem 0.75rem;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+    .data-table tr:hover td {
+      background: var(--bg-tertiary);
+    }
+    .loading {
+      text-align: center;
+      padding: 4rem;
+      color: var(--text-muted);
+    }
+    .error-message {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid var(--color-danger);
+      color: var(--color-danger);
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.875rem;
+    }
+    .refresh-btn {
+      background: var(--color-brand-gold);
+      color: #000;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+    .refresh-btn:hover {
+      opacity: 0.85;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+    }
+    @media (max-width: 900px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 600px) {
+      .stats-grid, .section-grid {
+        grid-template-columns: 1fr;
+      }
+      .dashboard-container {
+        padding: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard-container">
+    <div class="dashboard-header">
+      <h1>Performance Dashboard</h1>
+      <div class="header-actions">
+        <button class="refresh-btn" onclick="loadDashboard()">Refresh</button>
+        <a href="/" class="back-link">← Back to Scanner</a>
+      </div>
+    </div>
+
+    <div id="loading" class="loading">Loading dashboard data...</div>
+    <div id="error" class="error-message" style="display: none;"></div>
+    <div id="dashboard-content" style="display: none;">
+
+      <!-- Key Metrics -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <h3>Total P&L</h3>
+          <div class="stat-value positive" id="total-pnl">$0.00</div>
+          <div class="stat-subtitle" id="pnl-roi">0% ROI</div>
+        </div>
+        <div class="stat-card">
+          <h3>Avg CLV</h3>
+          <div class="stat-value positive" id="avg-clv">0%</div>
+          <div class="stat-subtitle" id="clv-rate">0% positive rate</div>
+        </div>
+        <div class="stat-card">
+          <h3>Win Rate</h3>
+          <div class="stat-value" id="win-rate">0%</div>
+          <div class="stat-subtitle" id="win-loss">0W / 0L</div>
+        </div>
+        <div class="stat-card">
+          <h3>Opportunities</h3>
+          <div class="stat-value" id="total-opps">0</div>
+          <div class="stat-subtitle" id="opp-breakdown">Arb: 0 | EV: 0 | Mid: 0</div>
+        </div>
+      </div>
+
+      <!-- Breakdown Sections -->
+      <div class="section-grid">
+        <div class="section-card">
+          <h3 class="section-title">By Type</h3>
+          <div id="by-type-breakdown">
+            <div class="empty-state">No data yet</div>
+          </div>
+        </div>
+        <div class="section-card">
+          <h3 class="section-title">By Sport</h3>
+          <div id="by-sport-breakdown">
+            <div class="empty-state">No data yet</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Scans -->
+      <div class="section-card">
+        <h3 class="section-title">Recent Scans</h3>
+        <div id="recent-scans">
+          <div class="empty-state">No scans yet. Run a scan to start tracking.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    async function loadDashboard() {
+      const loading = document.getElementById('loading');
+      const error = document.getElementById('error');
+      const content = document.getElementById('dashboard-content');
+
+      loading.style.display = 'block';
+      error.style.display = 'none';
+      content.style.display = 'none';
+
+      try {
+        const response = await fetch('/api/dashboard');
+        const data = await response.json();
+
+        if (!data.success) {
+          throw new Error(data.error || 'Failed to load dashboard');
+        }
+
+        renderDashboard(data);
+        loading.style.display = 'none';
+        content.style.display = 'block';
+      } catch (err) {
+        loading.style.display = 'none';
+        error.textContent = err.message;
+        error.style.display = 'block';
+      }
+    }
+
+    function renderDashboard(data) {
+      // Bet Performance
+      const perf = data.bet_performance || {};
+      const totalPnl = document.getElementById('total-pnl');
+      const pnlValue = perf.total_pnl || 0;
+      totalPnl.textContent = formatCurrency(pnlValue);
+      totalPnl.className = 'stat-value ' + (pnlValue >= 0 ? 'positive' : 'negative');
+      document.getElementById('pnl-roi').textContent = `${perf.roi || 0}% ROI on $${perf.total_staked || 0}`;
+
+      document.getElementById('win-rate').textContent = `${perf.win_rate || 0}%`;
+      document.getElementById('win-loss').textContent = `${perf.wins || 0}W / ${perf.losses || 0}L`;
+
+      // CLV Stats
+      const clv = data.clv_stats || {};
+      const avgClv = document.getElementById('avg-clv');
+      const clvValue = clv.avg_clv || 0;
+      avgClv.textContent = `${clvValue >= 0 ? '+' : ''}${clvValue}%`;
+      avgClv.className = 'stat-value ' + (clvValue >= 0 ? 'positive' : 'negative');
+      document.getElementById('clv-rate').textContent = `${clv.positive_clv_rate || 0}% positive CLV rate`;
+
+      // Opportunity Counts
+      const byType = data.by_type || {};
+      const arbCount = byType.arbitrage || 0;
+      const evCount = byType.plus_ev || 0;
+      const midCount = byType.middle || 0;
+      const total = arbCount + evCount + midCount;
+      document.getElementById('total-opps').textContent = total.toLocaleString();
+      document.getElementById('opp-breakdown').textContent = `Arb: ${arbCount} | EV: ${evCount} | Mid: ${midCount}`;
+
+      // By Type Breakdown
+      const byTypeEl = document.getElementById('by-type-breakdown');
+      if (Object.keys(byType).length > 0) {
+        byTypeEl.innerHTML = Object.entries(byType)
+          .map(([type, count]) => `
+            <div class="breakdown-item">
+              <span class="breakdown-label">${formatType(type)}</span>
+              <span class="breakdown-value">${count}</span>
+            </div>
+          `).join('');
+      }
+
+      // By Sport Breakdown
+      const bySport = data.by_sport || {};
+      const bySportEl = document.getElementById('by-sport-breakdown');
+      if (Object.keys(bySport).length > 0) {
+        bySportEl.innerHTML = Object.entries(bySport)
+          .slice(0, 8) // Top 8 sports
+          .map(([sport, count]) => `
+            <div class="breakdown-item">
+              <span class="breakdown-label">${sport || 'Unknown'}</span>
+              <span class="breakdown-value">${count}</span>
+            </div>
+          `).join('');
+      }
+
+      // Recent Scans
+      const scans = data.recent_scans || [];
+      const scansEl = document.getElementById('recent-scans');
+      if (scans.length > 0) {
+        scansEl.innerHTML = `
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Sports</th>
+                <th>Arb</th>
+                <th>+EV</th>
+                <th>Middles</th>
+                <th>API Calls</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${scans.map(scan => `
+                <tr>
+                  <td>${formatTimestamp(scan.timestamp)}</td>
+                  <td>${scan.sports || '-'}</td>
+                  <td>${scan.arb_count || 0}</td>
+                  <td>${scan.ev_count || 0}</td>
+                  <td>${scan.middle_count || 0}</td>
+                  <td>${scan.api_calls_used || 0}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    function formatCurrency(value) {
+      return (value >= 0 ? '+$' : '-$') + Math.abs(value).toFixed(2);
+    }
+
+    function formatType(type) {
+      const names = {
+        arbitrage: 'Arbitrage',
+        plus_ev: '+EV',
+        middle: 'Middles'
+      };
+      return names[type] || type;
+    }
+
+    function formatTimestamp(ts) {
+      if (!ts) return '-';
+      try {
+        const date = new Date(ts);
+        return date.toLocaleString();
+      } catch {
+        return ts;
+      }
+    }
+
+    // Load on page load
+    loadDashboard();
+  </script>
+</body>
+</html>

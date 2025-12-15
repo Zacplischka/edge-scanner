@@ -1,22 +1,92 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Edge Scanner</title>
+
+  <!-- Preconnect for faster font loading -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <!-- Premium Typography -->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
+  <!-- SVG Icon Sprite Definitions -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+    <defs>
+      <!-- Moon (dark mode indicator) -->
+      <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </symbol>
+
+      <!-- Sun (light mode indicator) -->
+      <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="5"/>
+        <line x1="12" y1="1" x2="12" y2="3"/>
+        <line x1="12" y1="21" x2="12" y2="23"/>
+        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+        <line x1="1" y1="12" x2="3" y2="12"/>
+        <line x1="21" y1="12" x2="23" y2="12"/>
+        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+      </symbol>
+
+      <!-- Check circle (success) -->
+      <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+        <polyline points="22 4 12 14.01 9 11.01"/>
+      </symbol>
+
+      <!-- Eye (show) -->
+      <symbol id="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </symbol>
+
+      <!-- Eye off (hide) -->
+      <symbol id="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+        <line x1="1" y1="1" x2="23" y2="23"/>
+      </symbol>
+
+      <!-- Alert triangle (warning) -->
+      <symbol id="icon-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/>
+        <line x1="12" y1="17" x2="12.01" y2="17"/>
+      </symbol>
+
+      <!-- Football (key numbers) -->
+      <symbol id="icon-football" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="12" cy="12" rx="9" ry="5" transform="rotate(45 12 12)"/>
+        <path d="M9 9l6 6"/>
+        <path d="M9.5 6.5l.5.5"/>
+        <path d="M14 11l.5.5"/>
+        <path d="M9.5 13.5l.5.5"/>
+        <path d="M14 18l.5-.5"/>
+      </symbol>
+    </defs>
+  </svg>
+
   <header class="app-header">
     <div>
       <h1>Edge Scanner</h1>
       <p>Arbitrage • Middles • +EV</p>
     </div>
     <div class="header-controls">
+      <a href="/dashboard" class="dashboard-link" title="View Dashboard">Dashboard</a>
       <div class="odds-format" id="odds-toggle" role="button" tabindex="0">
         <span data-format="decimal" class="active">Decimal</span>
         <span data-format="american">American</span>
       </div>
-      <button class="icon-btn" id="theme-toggle" title="Toggle theme">🌙</button>
+      <button class="icon-btn" id="theme-toggle" title="Toggle theme">
+        <svg class="icon"><use href="#icon-sun"/></svg>
+      </button>
     </div>
   </header>
 
@@ -27,14 +97,16 @@
           {% if has_env_key %}
           <div class="field">
             <label class="field-label">API Key</label>
-            <div class="env-key-notice">✓ Using API key from .env</div>
+            <div class="env-key-notice"><svg class="icon" style="width:16px;height:16px;color:var(--color-success)"><use href="#icon-check"/></svg> Using API key from .env</div>
           </div>
           {% else %}
           <div class="field">
             <label class="field-label">API Key</label>
             <div class="input-wrap">
               <input type="password" id="api-key" placeholder="sk_xxx" required />
-              <button type="button" id="toggle-key" class="icon-btn" aria-label="Show API key">👁</button>
+              <button type="button" id="toggle-key" class="icon-btn" aria-label="Show API key">
+                <svg class="icon"><use href="#icon-eye"/></svg>
+              </button>
             </div>
           </div>
           {% endif %}
@@ -82,6 +154,11 @@
               </div>
               <p class="helper">Net ROI/EV already reflects this commission.</p>
             </div>
+          </div>
+          <div class="field excluded-books-field">
+            <label class="field-label">Hide Books</label>
+            <input type="text" id="excluded-books-input" placeholder="e.g. betonlineag, mybookieag, gtbets" />
+            <p class="helper">Comma-separated book keys to hide from results. <a href="#" id="show-available-books" style="color:var(--color-accent)">View book keys</a></p>
           </div>
         </div>
         <div class="actions">
@@ -372,6 +449,17 @@
         <p><strong>Understanding +EV Betting:</strong> Sharp books (Pinnacle, Betfair, Matchbook) provide near "true" odds. When a soft book posts a higher price than fair value, the bet has positive expected value. +EV bets still lose roughly half the time—the edge shows up over many wagers. Kelly staking helps size bets, but variance can still be high. Always confirm odds before betting; edges disappear quickly.</p>
       </section>
     </section>
+
+    <!-- Recent Scans Section -->
+    <section class="card recent-scans-section">
+      <div class="section-header">
+        <h3>Recent Scans</h3>
+        <a href="/dashboard" class="view-all-link">View All</a>
+      </div>
+      <div id="recent-scans-container">
+        <div class="recent-scans-loading">Loading recent scans...</div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -446,39 +534,105 @@
     const plusEvTableCount = document.getElementById('plus-ev-table-count');
     const plusEvEmpty = document.getElementById('plus-ev-empty');
     const oddsToggle = document.getElementById('odds-toggle');
+    const excludedBooksInput = document.getElementById('excluded-books-input');
+    const showAvailableBooksLink = document.getElementById('show-available-books');
     const defaultCommissionPercent = parseFloat(commissionInput.value) || 5;
     let lastCommissionRate = defaultCommissionPercent / 100;
     let lastScanData = null;
     let activeTab = 'arbitrage';
     let oddsFormat = localStorage.getItem('edge-odds-format') || 'decimal';
+    let excludedBooks = new Set((localStorage.getItem('edge-excluded-books') || '').split(',').map(b => b.trim().toLowerCase()).filter(Boolean));
+
+    // Get excluded books as lowercase set for filtering
+    function getExcludedBooks() {
+      const input = excludedBooksInput?.value || '';
+      return new Set(input.split(',').map(b => b.trim().toLowerCase()).filter(Boolean));
+    }
+
+    // Check if a book should be hidden
+    function isBookExcluded(bookKey) {
+      if (!bookKey) return false;
+      const excluded = getExcludedBooks();
+      const key = bookKey.toLowerCase().replace(/[^a-z0-9]/g, '');
+      for (const ex of excluded) {
+        if (key.includes(ex) || ex.includes(key)) return true;
+      }
+      return false;
+    }
+
+    // Filter opportunities by excluded books
+    function filterExcludedBooks(opportunities) {
+      if (!opportunities) return [];
+      return opportunities.filter(opp => {
+        // Check all book fields
+        const books = [
+          opp.best_odds?.[0]?.bookmaker,
+          opp.best_odds?.[1]?.bookmaker,
+          opp.side_a?.bookmaker,
+          opp.side_b?.bookmaker,
+          opp.bet?.soft_book,
+          opp.book_a,
+          opp.book_b
+        ].filter(Boolean);
+        return !books.some(b => isBookExcluded(b));
+      });
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
-      const savedTheme = localStorage.getItem('arb-theme');
-      if (savedTheme) {
-        document.documentElement.dataset.theme = savedTheme;
-        themeToggle.textContent = savedTheme === 'dark' ? '☀️' : '🌙';
-      }
+      const savedTheme = localStorage.getItem('arb-theme') || 'dark';
+      document.documentElement.dataset.theme = savedTheme;
+      const themeIcon = themeToggle.querySelector('use');
+      if (themeIcon) themeIcon.setAttribute('href', savedTheme === 'dark' ? '#icon-sun' : '#icon-moon');
       updateOddsToggle();
+
+      // Load excluded books from localStorage
+      if (excludedBooksInput) {
+        excludedBooksInput.value = localStorage.getItem('edge-excluded-books') || '';
+        excludedBooksInput.addEventListener('input', () => {
+          localStorage.setItem('edge-excluded-books', excludedBooksInput.value);
+          // Re-render if we have data
+          if (lastScanData) {
+            renderArbitrage();
+            renderMiddles();
+            renderPlusEv();
+          }
+        });
+      }
+
+      // Show available books popup
+      if (showAvailableBooksLink) {
+        showAvailableBooksLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          alert('Common book keys to exclude:\\n\\n' +
+            'US Offshore: betonlineag, mybookieag, gtbets, everygame, betanysports\\n' +
+            'EU: onexbet (1xBet), pinnacle, matchbook, betsson\\n' +
+            'UK: sport888, coral, ladbrokes, williamhill\\n' +
+            'AU: sportsbet, tab, pointsbetau, playup\\n\\n' +
+            'Enter partial names - "betonline" will match "betonlineag"');
+        });
+      }
     });
 
     if (toggleKeyBtn && apiKeyInput) {
       toggleKeyBtn.addEventListener('click', () => {
+        const eyeIcon = toggleKeyBtn.querySelector('use');
         if (apiKeyInput.type === 'password') {
           apiKeyInput.type = 'text';
-          toggleKeyBtn.textContent = '🙈';
+          if (eyeIcon) eyeIcon.setAttribute('href', '#icon-eye-off');
         } else {
           apiKeyInput.type = 'password';
-          toggleKeyBtn.textContent = '👁';
+          if (eyeIcon) eyeIcon.setAttribute('href', '#icon-eye');
         }
       });
     }
 
     themeToggle.addEventListener('click', () => {
-      const current = document.documentElement.dataset.theme || 'light';
-      const next = current === 'light' ? 'dark' : 'light';
+      const current = document.documentElement.dataset.theme || 'dark';
+      const next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = next;
       localStorage.setItem('arb-theme', next);
-      themeToggle.textContent = next === 'dark' ? '☀️' : '🌙';
+      const themeIcon = themeToggle.querySelector('use');
+      if (themeIcon) themeIcon.setAttribute('href', next === 'dark' ? '#icon-sun' : '#icon-moon');
     });
 
     if (oddsToggle) {
@@ -589,6 +743,8 @@
         renderScanData(null);
       } finally {
         setScanning(false);
+        // Refresh recent scans list
+        if (typeof loadRecentScans === 'function') loadRecentScans();
       }
     }
 
@@ -617,7 +773,7 @@
 
     function renderArbitrage() {
       const arbData = lastScanData?.arbitrage;
-      const opportunities = arbData?.opportunities || [];
+      const opportunities = filterExcludedBooks(arbData?.opportunities || []);
       const stakeValue = parseFloat(stakeInput.value) || 0;
       resultsBody.innerHTML = '';
       tableCount.textContent = `${opportunities.length} results`;
@@ -643,7 +799,7 @@
           const profitClass = profitValue > 0 ? 'gain' : profitValue < 0 ? 'loss' : '';
           const grossCell = opp.has_exchange ? formatRoiBadge(grossRoi) : '';
           row.innerHTML = `
-            <td><span class="roi-badge">${formatPercent(netRoi)}</span>${netNegative ? '<span class="roi-warning" title="Net ROI is negative after commission.">⚠</span>' : ''}</td>
+            <td><span class="roi-badge">${formatPercent(netRoi)}</span>${netNegative ? '<span class="roi-warning" title="Net ROI is negative after commission."><svg class="icon" style="width:14px;height:14px"><use href="#icon-alert"/></svg></span>' : ''}</td>
             <td>${grossCell}</td>
             <td class="profit-cell ${profitClass}">${calcNet ? formatProfit(profitValue) : '-'}</td>
             <td>${formatExchangeCell(opp)}</td>
@@ -694,7 +850,7 @@
 
     function renderMiddles() {
       const data = lastScanData?.middles;
-      const opportunities = data?.opportunities || [];
+      const opportunities = filterExcludedBooks(data?.opportunities || []);
       const minGap = parseFloat(minGapInput.value) || 0;
       const positiveOnly = positiveEvToggle.checked;
       const sortKey = middleSortSelect.value || 'ev';
@@ -789,7 +945,7 @@
 
     function renderPlusEv() {
       const plusData = lastScanData?.plus_ev;
-      const opportunities = plusData?.opportunities || [];
+      const opportunities = filterExcludedBooks(plusData?.opportunities || []);
       const minEdge = parseFloat(minEdgeInput.value) || appConfig.defaultMinEdgePercent || 1;
       const bankroll = parseFloat(bankrollInput.value) || appConfig.defaultBankroll || 1000;
       const kellyFraction = parseFloat(kellySelect.value) || appConfig.defaultKellyFraction || 0.25;
@@ -845,6 +1001,10 @@
       filtered.forEach((opp) => {
         const row = document.createElement('tr');
         if (opp.has_exchange) row.classList.add('has-exchange');
+        if (opp.suspicious) row.classList.add('suspicious-row');
+        if (opp.warning?.level === 'error') row.classList.add('warning-error');
+        else if (opp.warning?.level === 'warning') row.classList.add('warning-warning');
+        else if (opp.warning?.level === 'caution') row.classList.add('warning-caution');
         const commence = opp.commence_time ? new Date(opp.commence_time).toLocaleString() : 'TBD';
         const kellyData = calculateKellyStake(oppTrueProb(opp), oppEffectiveOdds(opp), bankroll, kellyFraction);
         row.innerHTML = `
@@ -892,10 +1052,19 @@
 
     function formatEdgeCell(opp) {
       const net = formatPercent(opp.edge_percent);
-      if (opp.has_exchange && typeof opp.gross_edge_percent === 'number' && opp.gross_edge_percent !== opp.edge_percent) {
-        return `${net}<span class="ev-gross">Gross ${formatPercent(opp.gross_edge_percent)}</span>`;
+      let warningBadge = '';
+      if (opp.warning) {
+        const level = opp.warning.level || 'caution';
+        const icon = opp.warning.icon || '⚠️';
+        warningBadge = `<span class="edge-warning edge-warning-${level}" title="${opp.warning.message}">${icon}</span>`;
       }
-      return net;
+      if (opp.stale_warning) {
+        warningBadge += '<span class="stale-badge" title="One or more odds sources may be stale">🕐</span>';
+      }
+      if (opp.has_exchange && typeof opp.gross_edge_percent === 'number' && opp.gross_edge_percent !== opp.edge_percent) {
+        return `${net}${warningBadge}<span class="ev-gross">Gross ${formatPercent(opp.gross_edge_percent)}</span>`;
+      }
+      return `${net}${warningBadge}`;
     }
 
     function formatKellyCell(kellyData) {
@@ -1070,7 +1239,7 @@
 
     function formatGapCell(opp) {
       const integers = opp.gap?.middle_integers || [];
-      const keyFlag = opp.gap?.includes_key_number ? ' 🏈' : '';
+      const keyFlag = opp.gap?.includes_key_number ? ' <svg class="icon" style="width:14px;height:14px;color:var(--color-brand-gold)"><use href="#icon-football"/></svg>' : '';
       const points = typeof opp.gap?.points === 'number' ? `${opp.gap.points.toFixed(1)} pts` : '';
       let range = '';
       if (integers.length) {
@@ -1231,6 +1400,195 @@
         by_edge_band: byEdge,
       };
     }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // RECENT SCANS
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    async function loadRecentScans() {
+      const container = document.getElementById('recent-scans-container');
+      try {
+        const resp = await fetch('/api/scans?limit=5');
+        const data = await resp.json();
+        if (!data.success || !data.scans || data.scans.length === 0) {
+          container.innerHTML = '<div class="recent-scans-empty">No scans yet. Run your first scan above!</div>';
+          return;
+        }
+        container.innerHTML = renderRecentScans(data.scans);
+      } catch (err) {
+        container.innerHTML = '<div class="recent-scans-empty">Could not load recent scans.</div>';
+      }
+    }
+
+    const sportLabels = {
+      'americanfootball_nfl': 'NFL',
+      'basketball_nba': 'NBA',
+      'baseball_mlb': 'MLB',
+      'icehockey_nhl': 'NHL',
+      'soccer_epl': 'EPL',
+      'soccer_spain_la_liga': 'La Liga',
+      'soccer_germany_bundesliga': 'Bundesliga',
+      'soccer_italy_serie_a': 'Serie A',
+      'soccer_france_ligue_one': 'Ligue 1',
+      'soccer_usa_mls': 'MLS',
+    };
+
+    function renderRecentScans(scans) {
+      return `<div class="recent-scans-grid">${scans.map(scan => {
+        const timestamp = new Date(scan.timestamp);
+        const timeStr = timestamp.toLocaleString();
+        const sportsRaw = scan.sports || '';
+        const sportsList = sportsRaw.split(',').map(s => sportLabels[s.trim()] || s.trim()).join(', ');
+        const arb = scan.arb_count || 0;
+        const mid = scan.middle_count || 0;
+        const ev = scan.ev_count || 0;
+        const total = arb + mid + ev;
+
+        return `
+          <div class="recent-scan-wrapper">
+            <div class="recent-scan-item" data-scan-id="${scan.id}" onclick="toggleScanDetails(${scan.id})">
+              <div class="scan-info">
+                <span class="scan-time">${timeStr}</span>
+                <span class="scan-sports">${sportsList}</span>
+              </div>
+              <div class="scan-stat">
+                <span class="scan-stat-value arb">${arb}</span>
+                <span class="scan-stat-label">Arb</span>
+              </div>
+              <div class="scan-stat">
+                <span class="scan-stat-value middle">${mid}</span>
+                <span class="scan-stat-label">Mid</span>
+              </div>
+              <div class="scan-stat">
+                <span class="scan-stat-value ev">${ev}</span>
+                <span class="scan-stat-label">+EV</span>
+              </div>
+              <svg class="scan-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </div>
+            <div class="scan-details" id="scan-details-${scan.id}">
+              <div class="scan-details-loading">Click to load ${total} opportunities...</div>
+            </div>
+          </div>`;
+      }).join('')}</div>`;
+    }
+
+    async function toggleScanDetails(scanId) {
+      const item = document.querySelector(`.recent-scan-item[data-scan-id="${scanId}"]`);
+      const details = document.getElementById(`scan-details-${scanId}`);
+
+      if (!item || !details) return;
+
+      const isExpanded = item.classList.contains('expanded');
+
+      // Close all other expanded items
+      document.querySelectorAll('.recent-scan-item.expanded').forEach(el => {
+        el.classList.remove('expanded');
+      });
+      document.querySelectorAll('.scan-details.visible').forEach(el => {
+        el.classList.remove('visible');
+      });
+
+      if (isExpanded) {
+        // Already expanded, just close
+        return;
+      }
+
+      // Expand this item
+      item.classList.add('expanded');
+      details.classList.add('visible');
+
+      // Check if already loaded
+      if (details.dataset.loaded === 'true') return;
+
+      // Fetch opportunities
+      details.innerHTML = '<div class="scan-details-loading">Loading opportunities...</div>';
+
+      try {
+        const resp = await fetch(`/api/opportunities?scan_id=${scanId}&limit=200`);
+        const data = await resp.json();
+
+        if (!data.success || !data.opportunities || data.opportunities.length === 0) {
+          details.innerHTML = '<div class="scan-details-empty">No opportunities found in this scan.</div>';
+          details.dataset.loaded = 'true';
+          return;
+        }
+
+        details.innerHTML = renderScanOpportunities(data.opportunities);
+        details.dataset.loaded = 'true';
+      } catch (err) {
+        details.innerHTML = '<div class="scan-details-empty">Failed to load opportunities.</div>';
+      }
+    }
+
+    function renderScanOpportunities(opportunities) {
+      // Group by type
+      const grouped = { arbitrage: [], middle: [], plus_ev: [] };
+      opportunities.forEach(opp => {
+        const type = opp.type || 'arbitrage';
+        if (grouped[type]) grouped[type].push(opp);
+      });
+
+      const typeLabels = { arbitrage: 'ARB', middle: 'MID', plus_ev: '+EV' };
+      const typeClasses = { arbitrage: 'arb', middle: 'middle', plus_ev: 'plus_ev' };
+
+      let html = '<div class="scan-opp-list">';
+
+      ['arbitrage', 'middle', 'plus_ev'].forEach(type => {
+        grouped[type].forEach(opp => {
+          const edge = opp.edge_percent || opp.roi_percent || 0;
+          const event = opp.event_name || opp.event || 'Unknown';
+          const market = opp.market_type || opp.market || '';
+          const sport = sportLabels[opp.sport] || opp.sport || '';
+
+          // Build calculation details
+          let calcHtml = '';
+          if (opp.book_a || opp.odds_a) {
+            const bookA = opp.book_a || '—';
+            const bookB = opp.book_b || '—';
+            const oddsA = opp.odds_a ? Number(opp.odds_a).toFixed(2) : '—';
+            const oddsB = opp.odds_b ? Number(opp.odds_b).toFixed(2) : '—';
+            const outcomeA = opp.outcome_a || '—';
+            const outcomeB = opp.outcome_b || '';
+            const stakeA = opp.stake_a ? '$' + Number(opp.stake_a).toFixed(0) : '';
+            const stakeB = opp.stake_b ? '$' + Number(opp.stake_b).toFixed(0) : '';
+
+            if (type === 'plus_ev') {
+              calcHtml = `
+                <div class="scan-opp-calc">
+                  <span class="calc-leg"><strong>${outcomeA}</strong> @ ${oddsA} (${bookA})</span>
+                  <span class="calc-fair">Fair: ${oddsB}</span>
+                  ${opp.kelly_stake ? `<span class="calc-kelly">Kelly: $${Number(opp.kelly_stake).toFixed(0)}</span>` : ''}
+                </div>`;
+            } else {
+              calcHtml = `
+                <div class="scan-opp-calc">
+                  <span class="calc-leg"><strong>${outcomeA}</strong> ${stakeA} @ ${oddsA} (${bookA})</span>
+                  ${outcomeB ? `<span class="calc-leg"><strong>${outcomeB}</strong> ${stakeB} @ ${oddsB} (${bookB})</span>` : ''}
+                </div>`;
+            }
+          }
+
+          html += `
+            <div class="scan-opp-item${calcHtml ? ' has-calc' : ''}">
+              <div class="scan-opp-header">
+                <span class="scan-opp-type ${typeClasses[type]}">${typeLabels[type]}</span>
+                <span class="scan-opp-edge">${edge.toFixed(2)}%</span>
+                <span class="scan-opp-event">${event}</span>
+                <span class="scan-opp-market">${sport} · ${market}</span>
+              </div>
+              ${calcHtml}
+            </div>`;
+        });
+      });
+
+      html += '</div>';
+      return html;
+    }
+
+    // Load recent scans on page load
+    loadRecentScans();
   </script>
 </body>
 </html>

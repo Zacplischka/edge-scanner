@@ -5,10 +5,22 @@ from __future__ import annotations
 import datetime as dt
 import itertools
 import math
+import time
 import uuid
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import requests
+
+from logging_config import (
+    get_logger,
+    log_api_call,
+    log_scan_start,
+    log_scan_complete,
+    log_opportunity_found,
+    log_warning,
+    log_error,
+    setup_logging,
+)
 
 from config import (
     DEFAULT_BANKROLL,
@@ -19,9 +31,12 @@ from config import (
     DEFAULT_SHARP_BOOK,
     DEFAULT_SPORT_KEYS,
     EDGE_BANDS,
+    EDGE_WARNING_THRESHOLDS,
     EXCHANGE_BOOKMAKERS,
+    EXCHANGE_COMMISSION_RATES,
     EXCHANGE_KEYS,
     KEY_NUMBER_SPORTS,
+    MAX_KELLY_PERCENT,
     MAX_MIDDLE_PROBABILITY,
     MIN_EDGE_PERCENT,
     MIN_MIDDLE_GAP,
@@ -33,6 +48,7 @@ from config import (
     SHOW_POSITIVE_EV_ONLY,
     SOFT_BOOK_KEYS,
     SPORT_DISPLAY_NAMES,
+    STALE_THRESHOLD_SECONDS,
     markets_for_sport,
 )
 
@@ -41,6 +57,10 @@ MIDDLE_MARKETS = {"spreads", "totals"}
 ALLOWED_PLUS_EV_MARKETS = {"h2h", "spreads", "totals"}
 SOFT_BOOK_KEY_SET = set(SOFT_BOOK_KEYS)
 SHARP_BOOK_MAP = {book["key"]: book for book in SHARP_BOOKS}
+
+# Initialize logging
+setup_logging()
+logger = get_logger("scanner")
 
 
 class ScannerError(Exception):
@@ -55,6 +75,72 @@ def _clamp_commission(rate: float) -> float:
     if rate is None:
         return DEFAULT_COMMISSION
     return max(0.0, min(rate, 0.2))
+
+
+def _is_exchange(book_key: str) -> bool:
+    """Check if bookmaker is an exchange."""
+    return book_key.lower() in EXCHANGE_KEYS
+
+
+def _get_exchange_commission(book_key: str, default_rate: float = DEFAULT_COMMISSION) -> float:
+    """
+    Get commission rate for a specific exchange.
+
+    Args:
+        book_key: Bookmaker key (e.g., "betfair_ex_eu", "matchbook")
+        default_rate: Rate to use if exchange not in config
+
+    Returns:
+        Commission rate as decimal (e.g., 0.05 for 5%)
+    """
+    return EXCHANGE_COMMISSION_RATES.get(book_key.lower(), default_rate)
+
+
+def _apply_exchange_commission(odds: float, commission: float) -> float:
+    """
+    Adjust odds for exchange commission on winning bets.
+
+    Exchange commission applies to profit, not stake. For example:
+    - Odds 2.0, commission 5%: profit is 1.0, net profit is 0.95
+    - Effective odds: 1 + 0.95 = 1.95
+
+    Args:
+        odds: Raw decimal odds
+        commission: Commission rate as decimal (e.g., 0.05 for 5%)
+
+    Returns:
+        Commission-adjusted odds
+    """
+    if odds <= 1:
+        return odds
+    profit = odds - 1
+    net_profit = profit * (1 - commission)
+    return 1 + net_profit
+
+
+def _get_effective_odds(
+    book_key: str,
+    odds: float,
+    user_commission_rate: float = DEFAULT_COMMISSION
+) -> float:
+    """
+    Get effective odds accounting for exchange commission if applicable.
+
+    For regular bookmakers, returns odds unchanged.
+    For exchanges, applies the exchange's commission rate.
+
+    Args:
+        book_key: Bookmaker key
+        odds: Raw decimal odds
+        user_commission_rate: User-configured commission rate (fallback for exchanges)
+
+    Returns:
+        Effective odds after commission (if exchange) or original odds
+    """
+    if not _is_exchange(book_key):
+        return odds
+    commission = _get_exchange_commission(book_key, user_commission_rate)
+    return _apply_exchange_commission(odds, commission)
 
 
 def _normalize_regions(regions: Optional[Sequence[str]]) -> List[str]:
@@ -635,6 +721,13 @@ def _collect_plus_ev_opportunities(
                 full_pct, fraction_pct, recommended = _kelly_stake(
                     true_probability, effective_price, bankroll, kelly_fraction
                 )
+                # Check for edge warnings and staleness
+                edge_warning = _get_edge_warning(net_edge)
+                soft_last_update = book.get("last_update")
+                sharp_last_update = sharp_bookmaker.get("last_update")
+                soft_is_stale, soft_age = _is_stale_timestamp(soft_last_update)
+                sharp_is_stale, sharp_age = _is_stale_timestamp(sharp_last_update)
+
                 opportunity = {
                     "id": str(uuid.uuid4()),
                     "sport": game.get("sport_key"),
@@ -652,6 +745,9 @@ def _collect_plus_ev_opportunities(
                         "effective_odds": effective_price,
                         "is_exchange": is_exchange,
                         "point": soft_point,
+                        "last_update": soft_last_update,
+                        "odds_age_seconds": soft_age,
+                        "is_stale": soft_is_stale,
                     },
                     "sharp": {
                         "book": sharp_meta.get("name") or sharp_bookmaker.get("title") or sharp_meta.get("key"),
@@ -663,6 +759,9 @@ def _collect_plus_ev_opportunities(
                         "true_probability": sharp_outcome["true_probability"],
                         "true_probability_percent": round(sharp_outcome["true_probability"] * 100, 2),
                         "vig_percent": reference.get("vig_percent"),
+                        "last_update": sharp_last_update,
+                        "odds_age_seconds": sharp_age,
+                        "is_stale": sharp_is_stale,
                     },
                     "edge_percent": round(net_edge, 2),
                     "net_edge_percent": round(net_edge, 2),
@@ -674,6 +773,10 @@ def _collect_plus_ev_opportunities(
                         "recommended_stake": recommended,
                     },
                     "has_exchange": is_exchange,
+                    # Safety warnings
+                    "suspicious": edge_warning is not None or soft_is_stale or sharp_is_stale,
+                    "warning": edge_warning,
+                    "stale_warning": soft_is_stale or sharp_is_stale,
                 }
                 opportunities.append(opportunity)
     return opportunities
@@ -1044,22 +1147,39 @@ def run_scan(
     bankroll: float = DEFAULT_BANKROLL,
     kelly_fraction: float = DEFAULT_KELLY_FRACTION,
 ) -> dict:
+    scan_start_time = time.time()
+
     if not api_key:
+        logger.warning("Scan failed: API key is required")
         return {"success": False, "error": "API key is required", "error_code": 400}
     if stake_amount is None or stake_amount <= 0:
         stake_amount = 100.0
     normalized_regions = _normalize_regions(regions)
     normalized_regions = _ensure_sharp_region(normalized_regions, sharp_book or DEFAULT_SHARP_BOOK)
     if not normalized_regions:
+        logger.warning("Scan failed: No regions selected")
         return {
             "success": False,
             "error": "At least one region must be selected",
             "error_code": 400,
         }
     commission_rate = _clamp_commission(commission_rate)
+
+    # Log scan start
+    scan_types = ["arbitrage", "middles", "plus_ev"]
+    log_scan_start(
+        logger,
+        sports=sports or DEFAULT_SPORT_KEYS,
+        regions=list(normalized_regions),
+        scan_types=scan_types,
+        stake=stake_amount,
+        sharp_book=sharp_book,
+    )
+
     try:
         sports_list = fetch_sports(api_key)
     except ScannerError as exc:
+        log_error(logger, "API_ERROR", "Failed to fetch sports list", exception=exc)
         return {"success": False, "error": str(exc), "error_code": 500}
 
     filtered = filter_sports(sports_list, sports or DEFAULT_SPORT_KEYS, all_sports)
@@ -1111,6 +1231,10 @@ def run_scan(
         try:
             events = fetch_odds_for_sport(api_key, sport_key, markets, normalized_regions)
         except ScannerError as exc:
+            log_error(
+                logger, "SPORT_FETCH_ERROR", f"Failed to fetch odds for {sport_key}",
+                exception=exc, sport=sport_key
+            )
             sport_errors.append(
                 {
                     "sport_key": sport_key,
@@ -1159,6 +1283,31 @@ def run_scan(
     )
     middle_summary = _middle_summary(middle_opportunities)
     plus_ev_summary = _plus_ev_summary(plus_ev_opportunities)
+
+    # Log scan completion
+    scan_duration_ms = (time.time() - scan_start_time) * 1000
+    log_scan_complete(
+        logger,
+        arb_count=len(arb_opportunities),
+        ev_count=len(plus_ev_opportunities),
+        middle_count=len(middle_opportunities),
+        duration_ms=scan_duration_ms,
+        api_calls=api_calls_used,
+    )
+
+    # Log suspicious opportunities
+    for opp in plus_ev_opportunities:
+        if opp.get("warning"):
+            log_warning(
+                logger,
+                "SUSPICIOUS_EDGE",
+                opp["warning"].get("message", "High edge detected"),
+                sport=opp.get("sport", ""),
+                event=opp.get("event", ""),
+                edge=opp.get("edge_percent", 0),
+                book=opp.get("book", ""),
+            )
+
     return {
         "success": True,
         "scan_time": _iso_now(),
@@ -1195,8 +1344,10 @@ def run_scan(
         "regions": normalized_regions,
         "commission_rate": commission_rate,
     }
+
+
 def _remove_vig(odds_a: float, odds_b: float) -> Tuple[float, float, float]:
-    """Return fair odds for both sides plus vig percent."""
+    """Return fair odds for both sides plus vig percent (proportional method)."""
     if odds_a <= 1 or odds_b <= 1:
         return odds_a, odds_b, 0.0
     implied_a = 1 / odds_a
@@ -1212,10 +1363,198 @@ def _remove_vig(odds_a: float, odds_b: float) -> Tuple[float, float, float]:
     return fair_a, fair_b, vig_percent
 
 
+def _remove_vig_differential(
+    odds_a: float,
+    odds_b: float,
+    favorite_loading: float = 0.6
+) -> Tuple[float, float, float]:
+    """
+    Differential vig removal - applies more margin to favorite.
+
+    Soft books typically load more vig onto favorites because:
+    - Recreational bettors prefer favorites
+    - Books protect against sharp money on underdogs
+
+    Args:
+        odds_a, odds_b: Decimal odds for each side
+        favorite_loading: Fraction of vig applied to favorite (0.5-0.7 typical)
+
+    Returns:
+        Tuple of (fair_odds_a, fair_odds_b, vig_percent)
+    """
+    if odds_a <= 1 or odds_b <= 1:
+        return odds_a, odds_b, 0.0
+
+    implied_a = 1 / odds_a
+    implied_b = 1 / odds_b
+    total_implied = implied_a + implied_b
+    vig = total_implied - 1.0
+
+    if vig <= 0:
+        return odds_a, odds_b, 0.0
+
+    # Clamp favorite_loading to valid range
+    favorite_loading = max(0.0, min(1.0, favorite_loading))
+
+    # Determine favorite (higher implied prob = favorite = lower odds)
+    if implied_a > implied_b:
+        # A is favorite - remove more vig from it
+        adj_a = implied_a - (vig * favorite_loading)
+        adj_b = implied_b - (vig * (1 - favorite_loading))
+    else:
+        # B is favorite
+        adj_a = implied_a - (vig * (1 - favorite_loading))
+        adj_b = implied_b - (vig * favorite_loading)
+
+    # Clamp adjusted probabilities to avoid negatives in extreme markets
+    adj_a = max(0.01, adj_a)
+    adj_b = max(0.01, adj_b)
+
+    # Normalize to sum to 1
+    total_adj = adj_a + adj_b
+    true_prob_a = adj_a / total_adj
+    true_prob_b = adj_b / total_adj
+
+    fair_a = 1 / true_prob_a if true_prob_a > 0 else odds_a
+    fair_b = 1 / true_prob_b if true_prob_b > 0 else odds_b
+
+    return fair_a, fair_b, vig * 100
+
+
+def _remove_vig_shin(odds_a: float, odds_b: float) -> Tuple[float, float, float]:
+    """
+    Shin (1991, 1993) model for implied probabilities.
+
+    Accounts for informed bettors in the market. The model assumes
+    bookmakers set odds knowing some bettors have inside information,
+    creating a specific vig structure.
+
+    This is a simplified approximation of the full Shin model.
+    More accurate for markets with high information asymmetry.
+
+    Args:
+        odds_a, odds_b: Decimal odds for each side
+
+    Returns:
+        Tuple of (fair_odds_a, fair_odds_b, vig_percent)
+    """
+    if odds_a <= 1 or odds_b <= 1:
+        return odds_a, odds_b, 0.0
+
+    implied_a = 1 / odds_a
+    implied_b = 1 / odds_b
+    total_implied = implied_a + implied_b
+    vig = total_implied - 1.0
+
+    if vig <= 0:
+        return odds_a, odds_b, 0.0
+
+    n = 2  # Two-way market
+
+    # Approximate z (proportion of informed bettors) from overround
+    # Full Shin requires numerical solve; this is the standard approximation
+    z = vig / (n + vig)
+
+    def shin_prob(q: float) -> float:
+        """Calculate Shin-adjusted probability for quoted implied prob q."""
+        if z >= 1:
+            return q / total_implied
+        discriminant = z**2 + 4 * (1 - z) * (q**2) / total_implied
+        if discriminant < 0:
+            return q / total_implied
+        return (math.sqrt(discriminant) - z) / (2 * (1 - z))
+
+    true_prob_a = shin_prob(implied_a)
+    true_prob_b = shin_prob(implied_b)
+
+    # Normalize to sum to 1 (handles rounding errors)
+    total_prob = true_prob_a + true_prob_b
+    if total_prob > 0:
+        true_prob_a /= total_prob
+        true_prob_b /= total_prob
+
+    fair_a = 1 / true_prob_a if true_prob_a > 0 else odds_a
+    fair_b = 1 / true_prob_b if true_prob_b > 0 else odds_b
+
+    return fair_a, fair_b, vig * 100
+
+
+def remove_vig(
+    odds_a: float,
+    odds_b: float,
+    method: str = "proportional"
+) -> Tuple[float, float, float]:
+    """
+    Remove vig using specified method.
+
+    Args:
+        odds_a, odds_b: Decimal odds for each side
+        method: One of "proportional", "differential", or "shin"
+
+    Returns:
+        Tuple of (fair_odds_a, fair_odds_b, vig_percent)
+    """
+    methods = {
+        "proportional": _remove_vig,
+        "differential": _remove_vig_differential,
+        "shin": _remove_vig_shin,
+    }
+    return methods.get(method, _remove_vig)(odds_a, odds_b)
+
+
 def _calculate_edge_percent(soft_odds: float, fair_odds: float) -> float:
     if fair_odds <= 0:
         return 0.0
     return (soft_odds / fair_odds - 1.0) * 100
+
+
+def _get_edge_warning(edge_percent: float) -> Optional[Dict[str, str]]:
+    """Return warning info for suspicious edges.
+
+    Large edges are often caused by:
+    - Stale odds that have already moved
+    - Data parsing errors
+    - Line mismatches between books
+
+    Returns None if edge is within normal range.
+    """
+    if edge_percent > EDGE_WARNING_THRESHOLDS["likely_stale"]:
+        return {
+            "level": "error",
+            "message": "Edge >20% - likely stale odds or data error. Verify before betting.",
+            "icon": "⚠️",
+        }
+    elif edge_percent > EDGE_WARNING_THRESHOLDS["suspicious"]:
+        return {
+            "level": "warning",
+            "message": "Edge >10% - unusual. Check that odds are current.",
+            "icon": "⚡",
+        }
+    elif edge_percent > EDGE_WARNING_THRESHOLDS["caution"]:
+        return {
+            "level": "caution",
+            "message": "Large edge - verify odds haven't moved.",
+            "icon": "👀",
+        }
+    return None
+
+
+def _is_stale_timestamp(last_update_str: Optional[str]) -> Tuple[bool, Optional[int]]:
+    """Check if odds timestamp is older than threshold.
+
+    Returns:
+        Tuple of (is_stale, age_seconds). age_seconds is None if unknown.
+    """
+    if not last_update_str:
+        return False, None  # Unknown = don't flag as stale, but note it's unknown
+    try:
+        # Handle ISO format with Z or +00:00 timezone
+        last_update = dt.datetime.fromisoformat(last_update_str.replace('Z', '+00:00'))
+        now = dt.datetime.now(dt.timezone.utc)
+        age_seconds = int((now - last_update).total_seconds())
+        return age_seconds > STALE_THRESHOLD_SECONDS, age_seconds
+    except (ValueError, TypeError):
+        return False, None
 
 
 def _calculate_ev(true_probability: float, odds: float, stake: float) -> float:
@@ -1229,16 +1568,23 @@ def _calculate_ev(true_probability: float, odds: float, stake: float) -> float:
 def _kelly_stake(
     true_probability: float, odds: float, bankroll: float, fraction: float
 ) -> Tuple[float, float, float]:
+    """Calculate Kelly stake with fractional Kelly option and safety cap.
+
+    Returns:
+        Tuple of (full_kelly_percent, fractional_kelly_percent, recommended_stake)
+    """
     if bankroll <= 0 or odds <= 1:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
     p = max(0.0, min(true_probability, 1.0))
     q = 1.0 - p
     b = odds - 1.0
     if b <= 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
     kelly_fraction = (b * p - q) / b
     if kelly_fraction <= 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
+    # Apply safety cap: never recommend more than MAX_KELLY_PERCENT of bankroll
+    kelly_fraction = min(kelly_fraction, MAX_KELLY_PERCENT)
     fraction = max(0.0, min(fraction, 1.0))
     recommended_fraction = kelly_fraction * fraction
     stake = round(bankroll * recommended_fraction, 2)
